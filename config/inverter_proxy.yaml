@@ -50,3 +50,7 @@ servers:
     device: goodwe
     host: 0.0.0.0
     port: 8899
+    # Only these source IPs may write to the inverter. Reads are allowed for all.
+    # 20.112 = control (writes), 55.112 = read-only.
+    write_allow_ips:
+      - 192.168.20.112

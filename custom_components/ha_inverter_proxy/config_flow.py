@@ -293,7 +293,7 @@ class InverterProxyOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Edit control and fallback timing settings without re-adding the entry."""
+        """Edit settings and switch GoodWe target without re-adding the entry."""
         current = {**self.config_entry.data, **self.config_entry.options}
         check_interval = int(
             current.get(CONF_CHECK_INTERVAL_SECONDS, DEFAULT_CHECK_INTERVAL_SECONDS)
@@ -302,6 +302,13 @@ class InverterProxyOptionsFlow(OptionsFlow):
             current.get(CONF_FALLBACK_AFTER_SECONDS, DEFAULT_FALLBACK_AFTER_SECONDS)
         )
         errors: dict[str, str] = {}
+        runtime = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id, {})
+        goodwe_state = {}
+        if runtime:
+            from . import async_get_goodwe_state
+
+            goodwe_state = async_get_goodwe_state(self.hass, runtime.get(CONF_GOODWE_ENTRY_ID, ""), runtime)
+        current_target = "proxy" if goodwe_state.get("uses_proxy", True) else "inverter"
 
         if user_input is not None:
             options = dict(self.config_entry.options)
@@ -323,10 +330,24 @@ class InverterProxyOptionsFlow(OptionsFlow):
                     CONF_FALLBACK_AFTER_SECONDS, DEFAULT_FALLBACK_AFTER_SECONDS
                 )
             )
+            target = user_input.get("goodwe_target", current_target)
+            if runtime and target in ("proxy", "inverter") and target != current_target:
+                from . import async_set_goodwe_mode
+
+                await async_set_goodwe_mode(self.hass, self.config_entry.entry_id, runtime, target)
             return self.async_create_entry(title="", data=options)
 
         schema = vol.Schema(
             {
+                vol.Optional("goodwe_target", default=current_target): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[
+                            {"value": "proxy", "label": "Proxy (normal)"},
+                            {"value": "inverter", "label": "Inverter (direct / bypass proxy)"},
+                        ],
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
                 vol.Optional(
                     CONF_CONTROL_URL,
                     default=current.get(

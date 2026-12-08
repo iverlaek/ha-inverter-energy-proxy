@@ -129,6 +129,7 @@ def build_servers(config: Config, links: dict[str, CoreLink]) -> list[Server]:
                 host=server_config.host,
                 port=server_config.port,
                 comm_addr=server_config.comm_addr,
+                write_allow_ips=server_config.write_allow_ips,
             )
         )
     return servers
@@ -244,7 +245,7 @@ class EnergyProxy(_Service):
             "mode": self.config.mode,
             "poll": self.poller.status_dict(),
             "servers": {
-                server.name: server.stats.as_dict()
+                server.name: (server.status() if hasattr(server, "status") else server.stats.as_dict())
                 for server in self.servers
                 if hasattr(server, "stats")
             },
@@ -361,7 +362,7 @@ class FacadeService(_Service):
             "mode": self.config.mode,
             "core": self.core_address,
             "servers": {
-                server.name: server.stats.as_dict()
+                server.name: (server.status() if hasattr(server, "status") else server.stats.as_dict())
                 for server in self.servers
                 if hasattr(server, "stats")
             },

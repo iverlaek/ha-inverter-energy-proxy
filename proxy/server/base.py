@@ -73,6 +73,8 @@ class ServerStats:
     rejected: int = 0
     errors: int = 0
     clients: set[str] = field(default_factory=set)
+    denied_writes: int = 0
+    denied_clients: set[str] = field(default_factory=set)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -83,6 +85,8 @@ class ServerStats:
             "rejected": self.rejected,
             "errors": self.errors,
             "clients": sorted(self.clients),
+            "denied_writes": self.denied_writes,
+            "denied_clients": sorted(self.denied_clients),
         }
 
 

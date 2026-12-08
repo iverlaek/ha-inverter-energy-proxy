@@ -16,6 +16,9 @@
 # Because the containers share the host network, a facade reaches the core over
 # the loopback address: `core.remote` in config/inverter_proxy.yaml must be
 # `127.0.0.1:<core.port>` (e.g. `127.0.0.1:8787`).
+#
+# The optional packet-capture sidecar is behind the `capture` Compose profile,
+# so routine `up`/update commands never start it.
 
 name: inverter-energy-proxy
 
@@ -37,3 +40,21 @@ services:
     depends_on:
       - core
     command: ["--config", "/config/inverter_proxy.yaml", "--mode", "facade"]
+
+  capture:
+    build:
+      context: .
+      dockerfile: Dockerfile.capture
+    image: goodwe-capture:1.0
+    profiles:
+      - capture
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_RAW
+    command: ["-i", "any", "-n", "-C", "10", "-W", "7", "-w", "/logs/dongles.pcap", "host 192.168.20.13 or host 192.168.20.57"]
+    volumes:
+      - pcap-logs:/logs
+
+volumes:
+  pcap-logs:

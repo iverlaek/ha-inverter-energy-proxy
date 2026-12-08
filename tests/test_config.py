@@ -129,6 +129,20 @@ def test_server_config_defaults():
     assert server.enabled is True
     assert server.host == "0.0.0.0"
     assert server.device == "goodwe"
+    assert server.write_allow_ips == []
+
+
+def test_server_config_write_allow_ips():
+    server = ServerConfig.from_dict(
+        "goodwe_dongle",
+        {"write_allow_ips": ["192.168.20.112", " 10.0.0.1 "]},
+    )
+    assert server.write_allow_ips == ["192.168.20.112", "10.0.0.1"]
+
+
+def test_server_config_write_allow_ips_string():
+    server = ServerConfig.from_dict("goodwe_dongle", {"write_allow_ips": "192.168.20.112"})
+    assert server.write_allow_ips == ["192.168.20.112"]
 
 
 def test_core_remote_address_variants():

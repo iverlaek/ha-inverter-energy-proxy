@@ -128,12 +128,14 @@ class GoodweDongleServer(Server):
         host: str = "0.0.0.0",
         port: int = DEFAULT_PORT,
         comm_addr: int = DEFAULT_COMM_ADDR,
+        write_allow_ips: list[str] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         self.core = core
         self.host = host
         self.port = port
         self.comm_addr = comm_addr
+        self.write_allow_ips = {str(ip).strip() for ip in (write_allow_ips or []) if str(ip).strip()}
         self.logger = logger or logging.getLogger(__name__)
         self.stats = ServerStats()
         self._transport: asyncio.DatagramTransport | None = None
@@ -164,6 +166,11 @@ class GoodweDongleServer(Server):
         sock = self._transport.get_extra_info("socket")
         return sock.getsockname()[1] if sock is not None else None
 
+    def status(self) -> dict[str, Any]:
+        data = self.stats.as_dict()
+        data["write_allow_ips"] = sorted(self.write_allow_ips)
+        return data
+
     # -- request handling --------------------------------------------------
 
     def handle(self, data: bytes, addr: tuple[str, int] | None = None) -> bytes | None:
@@ -180,7 +187,7 @@ class GoodweDongleServer(Server):
         if cmd == READ_CMD:
             return self._handle_read(comm_addr, offset, value)
         if cmd == WRITE_CMD:
-            return self._handle_write(comm_addr, offset, value)
+            return self._handle_write(comm_addr, offset, value, addr=addr)
         self.stats.rejected += 1
         return build_exception(comm_addr, cmd, _ILLEGAL_FUNCTION)
 
@@ -197,7 +204,20 @@ class GoodweDongleServer(Server):
         self.stats.reads += 1
         return build_read_response(comm_addr, registers)
 
-    def _handle_write(self, comm_addr: int, offset: int, value: int) -> bytes:
+    def _write_allowed(self, addr: tuple[str, int] | None) -> bool:
+        if not self.write_allow_ips:
+            return True
+        if addr is None:
+            return False
+        return addr[0] in self.write_allow_ips
+
+    def _handle_write(self, comm_addr: int, offset: int, value: int, *, addr: tuple[str, int] | None = None) -> bytes:
+        if not self._write_allowed(addr):
+            client = addr[0] if addr is not None else "unknown"
+            self.stats.denied_writes += 1
+            self.stats.denied_clients.add(client)
+            self.logger.warning("denied write from %s to %s=%s (not in write_allow_ips)", client, offset, value)
+            return build_exception(comm_addr, WRITE_CMD, _SLAVE_DEVICE_FAILURE)
         self.stats.writes += 1
         try:
             self.core.write(offset, value)

@@ -107,10 +107,15 @@ class ServerConfig:
     comm_addr: int = DEFAULT_COMM_ADDR
     #: Which device (driver) this facade fronts. Defaults to the core's default.
     device: str = "goodwe"
+    #: Source IPs allowed to write. Empty means no restriction (all may write).
+    write_allow_ips: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, kind: str, data: dict[str, Any] | None) -> ServerConfig:
         data = data or {}
+        allow = data.get("write_allow_ips", data.get("write_allow", []))
+        if isinstance(allow, str):
+            allow = [allow]
         return cls(
             kind=kind,
             enabled=bool(data.get("enabled", True)),
@@ -118,6 +123,7 @@ class ServerConfig:
             port=int(data.get("port", DEFAULT_GOODWE_PORT)),
             comm_addr=_as_int(data.get("comm_addr", DEFAULT_COMM_ADDR)),
             device=str(data.get("device", "goodwe")),
+            write_allow_ips=[str(ip).strip() for ip in allow if str(ip).strip()],
         )
 
 

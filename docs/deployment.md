@@ -110,6 +110,38 @@ Both use the same image and the same config file, `config/inverter_proxy.yaml`.
    python3 scripts/probe.py <PROXY_IP> --offset 47000 --count 1
    ```
 
+## Packet capture (optional)
+
+For debugging dongle traffic, the host-network stack includes a `tcpdump`
+sidecar behind the `capture` Compose profile. Normal `up`/update commands do
+not start it. It needs the host's network namespace, so it only exists in
+`docker-compose.host.yml`, not in the macvlan stack.
+
+Start it on the proxy host:
+
+```bash
+docker compose -f docker-compose.host.yml --profile capture up -d --build capture
+```
+
+It rotates seven 10 MB files (`dongles.pcap0` … `dongles.pcap6`) in the
+`inverter-energy-proxy_pcap-logs` Docker volume. The default filter watches
+`192.168.20.13` and `192.168.20.57`; edit the `capture.command` list in
+`docker-compose.host.yml` for other dongles.
+
+Stop it without deleting the captures:
+
+```bash
+docker compose -f docker-compose.host.yml --profile capture stop capture
+```
+
+Captures contain raw device traffic, so keep them out of public repositories.
+To inspect them, copy them from the stopped container:
+
+```bash
+mkdir -p /tmp/goodwe-pcaps
+docker cp inverter-energy-proxy-capture-1:/logs/. /tmp/goodwe-pcaps/
+```
+
 ## macvlan deployment
 
 1. Copy and edit the environment file:

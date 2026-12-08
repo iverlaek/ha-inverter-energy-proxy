@@ -151,6 +151,58 @@ def test_stats_as_dict(fake_core):
     assert data["requests"] == 1
     assert data["reads"] == 1
     assert data["clients"] == ["10.0.0.5:1"]
+    assert data["denied_writes"] == 0
+    assert data["denied_clients"] == []
+
+
+def test_write_allowed_ip_can_write(fake_core):
+    server = GoodweDongleServer(fake_core, write_allow_ips=["192.168.20.112"])
+    response = server.handle(
+        _build_request(0xF7, WRITE_CMD, 47517, 50), addr=("192.168.20.112", 1234)
+    )
+    assert response[:4] == bytes([0xAA, 0x55, 0xF7, WRITE_CMD])
+    assert fake_core.writes == [(47517, 50)]
+
+
+def test_write_denied_for_other_ip(fake_core):
+    server = GoodweDongleServer(fake_core, write_allow_ips=["192.168.20.112"])
+    response = server.handle(
+        _build_request(0xF7, WRITE_CMD, 47517, 50), addr=("192.168.55.112", 1234)
+    )
+    assert response[3] == WRITE_CMD | 0x80
+    assert response[4] == 4
+    assert fake_core.writes == []
+    assert server.stats.denied_writes == 1
+    assert server.stats.denied_clients == {"192.168.55.112"}
+    assert server.stats.writes == 0
+
+
+def test_read_allowed_for_non_write_ip(fake_core):
+    server = GoodweDongleServer(fake_core, write_allow_ips=["192.168.20.112"])
+    response = server.handle(
+        _build_request(0xF7, READ_CMD, 47000, 1), addr=("192.168.55.112", 1234)
+    )
+    assert response is not None
+    assert _registers(response) == [3]
+    assert server.stats.reads == 1
+    assert server.stats.denied_writes == 0
+
+
+def test_write_deny_applies_when_addr_missing(fake_core):
+    server = GoodweDongleServer(fake_core, write_allow_ips=["192.168.20.112"])
+    response = server.handle(_build_request(0xF7, WRITE_CMD, 47517, 50))
+    assert response[3] == WRITE_CMD | 0x80
+    assert fake_core.writes == []
+    assert server.stats.denied_writes == 1
+
+
+def test_no_allowlist_means_all_writes_allowed(fake_core):
+    server = GoodweDongleServer(fake_core)
+    response = server.handle(
+        _build_request(0xF7, WRITE_CMD, 47517, 50), addr=("192.168.55.112", 1234)
+    )
+    assert response[:4] == bytes([0xAA, 0x55, 0xF7, WRITE_CMD])
+    assert fake_core.writes == [(47517, 50)]
 
 
 # --- the UDP server -------------------------------------------------------
